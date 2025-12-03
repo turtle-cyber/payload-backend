@@ -1,5 +1,15 @@
 import { getDb } from "../utils/mongo-connector.js";
 import { DB_CONFIG } from "../config/database.js";
+import { readFileSync } from "fs";
+import { fileURLToPath } from "url";
+import { dirname, join } from "path";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
+
+// Load OWASP mapping from JSON file
+const owaspMappingPath = join(__dirname, "../config/owasp-mapping.json");
+const OWASP_MAPPING = JSON.parse(readFileSync(owaspMappingPath, "utf8"));
 
 /**
  * Service layer for analytics and data aggregations
@@ -180,52 +190,14 @@ class AnalyticsService {
     const db = getDb();
     const exploitsCollection = db.collection(DB_CONFIG.COLLECTIONS.EXPLOITS);
 
-    // CWE to OWASP Top 10 mapping
-    const cweToOwasp = {
-      "CWE-79": "Injection",
-      "CWE-89": "Injection",
-      "CWE-20": "Injection",
-      "CWE-78": "Injection",
-      "CWE-94": "Injection",
-      "CWE-117": "Injection",
-      "CWE-119": "Memory Safety",
-      "CWE-120": "Memory Safety",
-      "CWE-125": "Memory Safety",
-      "CWE-787": "Memory Safety",
-      "CWE-416": "Memory Safety",
-      "CWE-22": "Broken Access Control",
-      "CWE-284": "Broken Access Control",
-      "CWE-285": "Broken Access Control",
-      "CWE-352": "Broken Access Control",
-      "CWE-639": "Broken Access Control",
-      "CWE-276": "Security Misconfiguration",
-      "CWE-732": "Security Misconfiguration",
-      "CWE-269": "Security Misconfiguration",
-      "CWE-16": "Security Misconfiguration",
-      "CWE-252": "Security Misconfiguration",
-      "CWE-330": "Insecure Design",
-      "CWE-326": "Insecure Design",
-      "CWE-327": "Insecure Design",
-      "CWE-916": "Insecure Design",
-      "CWE-287": "Identification & Authentication Failure",
-      "CWE-798": "Identification & Authentication Failure",
-      "CWE-259": "Identification & Authentication Failure",
-      "CWE-521": "Identification & Authentication Failure",
-      "CWE-522": "Identification & Authentication Failure",
-    };
-
     // Get all exploits
     const exploits = await exploitsCollection.find({}).toArray();
 
-    // Initialize OWASP categories
-    const owaspCategories = {
-      Injection: 0,
-      "Memory Safety": 0,
-      "Broken Access Control": 0,
-      "Security Misconfiguration": 0,
-      "Insecure Design": 0,
-      "Identification & Authentication Failure": 0,
-    };
+    // Initialize OWASP categories from the mapping file
+    const owaspCategories = {};
+    OWASP_MAPPING.categories.forEach((category) => {
+      owaspCategories[category] = 0;
+    });
 
     // Map CWE to OWASP and count
     exploits.forEach((exploit) => {
@@ -234,16 +206,24 @@ class AnalyticsService {
       const cweMatch = cwe.match(/CWE-\d+/);
       if (cweMatch) {
         const cweCode = cweMatch[0];
-        const owaspCategory = cweToOwasp[cweCode];
+        const owaspCategory = OWASP_MAPPING.cweToOwasp[cweCode];
         if (owaspCategory && owaspCategories[owaspCategory] !== undefined) {
           owaspCategories[owaspCategory]++;
         }
       }
     });
 
+    // Filter out categories with count 0
+    const filteredCategories = {};
+    Object.entries(owaspCategories).forEach(([category, count]) => {
+      if (count > 0) {
+        filteredCategories[category] = count;
+      }
+    });
+
     return {
       success: true,
-      data: owaspCategories,
+      data: filteredCategories,
     };
   }
 
