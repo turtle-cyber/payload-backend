@@ -1,5 +1,7 @@
 import { getDb } from "../utils/mongo-connector.js";
 import { DB_CONFIG } from "../config/database.js";
+import { existsSync } from "fs";
+import { resolve } from "path";
 
 /**
  * Service layer for findings-related business logic
@@ -80,6 +82,36 @@ class FindingsService {
       scan_id: scanId,
       counts: severityCounts,
       findings: transformedFindings,
+    };
+  }
+
+  /**
+   * Get exploit file path for download
+   * @param {string} exploitPath - The exploit file path from database
+   * @returns {Promise<Object>} File path info
+   */
+  async getExploitFilePath(exploitPath) {
+    if (!exploitPath) {
+      return {
+        success: false,
+        message: "Exploit path not provided",
+      };
+    }
+
+    // Resolve the full path
+    const fullPath = resolve(exploitPath);
+
+    // Check if file exists
+    if (!existsSync(fullPath)) {
+      return {
+        success: false,
+        message: "Exploit file not found on server",
+      };
+    }
+
+    return {
+      success: true,
+      filePath: fullPath,
     };
   }
 }
